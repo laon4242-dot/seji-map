@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>미래 뉴스를 바꾸는 세지면 자원 지도</title>
+<!-- Leaflet 지도 라이브러리 -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Noto Sans KR', sans-serif; background: #f0f4ec; overflow: hidden; }
+
+  /* 헤더 스타일 - QR코드가 빠져서 더 넓고 시원해졌습니다 */
+  .header {
+    background: linear-gradient(135deg, #2e7d32, #66bb6a);
+    color: white;
+    padding: 12px 24px;
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    height: 75px;
+    position: relative;
+    z-index: 1010;
+  }
+  .header h1 { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
+  .header p { font-size: 11px; opacity: 0.9; line-height: 1.4; }
+
+  /* 메인 컨테이너 */
+  .main-container {
+    display: flex;
+    position: relative;
+    width: 100%;
+    height: calc(100vh - 75px);
+  }
+
+  #map {
+    flex: 1;
+    height: 100%;
+    z-index: 1;
+  }
+
+  /* 사이드바 목록 */
+  .sidebar {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    width: 220px;
+    max-height: 80%;
+    overflow-y: auto;
+    transition: all 0.3s ease;
+  }
+  .sidebar-toggle {
+    background: #2e7d32;
+    color: white;
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  }
+  .sidebar-list {
+    padding: 8px 0;
+    display: none;
+  }
+  .sidebar-list.active {
+    display: block;
+  }
+  .sidebar-item {
+    padding: 8px 16px;
+    font-size: 13px;
+    color: #333;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid #eee;
+  }
+  .sidebar-item:last-child { border-bottom: none; }
+  .sidebar-item:hover {
+    background-color: #f1f8e9;
+    color: #2e7d32;
+    font-weight: bold;
+  }
+
+  /* 범례 카드 형태 */
+  .legend {
+    position: absolute;
+    bottom: 25px;
+    left: 15px;
+    z-index: 1000;
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    font-size: 12px;
+    width: 140px;
+  }
+  .legend-title { font-weight: 700; font-size: 12px; color: #333; margin-bottom: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; color: #444; }
+  .legend-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+
+  /* 고급 팝업 카드 스타일 */
+  .leaflet-popup-content-wrapper {
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+    border: none;
+    padding: 0;
+    overflow: hidden;
+    width: 300px !important;
+  }
+  .leaflet-popup-content { margin: 0 !important; width: 100% !important; }
+  .leaflet-popup-close-button {
+    color: white !important; font-size: 20px !important; top: 8px !important; right: 10px !important; z-index: 10;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+  }
+  .leaflet-popup-tip-container { display: none; }
+
+  .popup-img-wrap { position: relative; width: 100%; height: 180px; overflow: hidden; background: #e2ebd5; }
+  .popup-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .popup-img-badge {
+    position: absolute; top: 12px; left: 12px; font-size: 10px; font-weight: 700; padding: 4px 10px; border-radius: 20px;
+    color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+  }
+  .popup-body { padding: 15px; }
+  .popup-num { font-size: 11px; color: #777; margin-bottom: 2px; font-weight: bold; }
+  .popup-name { font-size: 18px; font-weight: 700; color: #205522; margin-bottom: 8px; line-height: 1.3; }
+  .popup-summary { background: #f1f8e9; border-left: 4px solid #66bb6a; padding: 8px; margin-bottom: 10px; border-radius: 6px; font-size: 12px; color: #33691e; font-weight: 500; }
+  .popup-desc { font-size: 13px; color: #444; line-height: 1.8; white-space: pre-wrap; margin-bottom: 12px; }
+  .popup-question { background: #fff8e1; border: 1px dashed #ffb300; padding: 10px; border-radius: 8px; font-size: 11px; color: #b76e00; line-height: 1.5; }
+
+  .leaflet-control-zoom { border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important; border-radius: 10px !important; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🌿 미래 뉴스를 바꾸는 세지면 자원 지도</h1>
+  <p>우리 마을의 자원을 탐험하며 세지면의 미래를 바꾸는 아이디어를 찾아보세요!</p>
+</div>
+
+<div class="main-container">
+  <div class="sidebar">
+    <div class="sidebar-toggle" onclick="toggleSidebar()">
+      <span>☰ 마을 자원 보기</span>
+      <span id="arrow-icon">▼</span>
+    </div>
+    <div class="sidebar-list active" id="resource-list"></div>
+  </div>
+
+  <div id="map"></div>
+
+  <div class="legend">
+    <div class="legend-title">📍 자원 종류</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1e6e35"></div>학교·교육</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#2e7d23"></div>농업·특산물</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1455a4"></div>하천·자연</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7b1fa2"></div>역사·문화유산</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#b84800"></div>먹거리</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#555"></div>빈집·공간 자원</div>
+  </div>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    alert("🌿미래 뉴스를 바꾸는 세지면 자원 지도입니다!\n\n지도의 자원을 탐색하며 세지면의 미래를 바꿀 수 있는 아이디어를 찾아보세요.");
+  }, 500);
+});
+
+const map = L.map('map', { center: [34.9187, 126.7472], zoom: 14, zoomControl: true });
+map.zoomControl.setPosition('bottomright');
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 19
+}).addTo(map);
+
+const resources = [
+  {
+    num: 1, lat: 34.9187, lng: 126.7472, name: "세지초등학교", cat: "학교·교육", emoji: "🏫", catColor: "#1e6e35",
+    summary: "꿈을 키워가는 세지면의 배움터",
+    desc: "전교생 28명의 작은 학교로 나주시 세지면 오봉리에 위치해 있어요. 넓은 운동장과 다양한 학교 공간이 있어요.",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23a5d6a7'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>🏫</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%231b5e20' text-anchor='middle'>세지초등학교</text></svg>"
+  },
+  {
+    num: 2, lat: 34.9250, lng: 126.7380, name: "세지 멜론 재배 하우스", cat: "농업·특산물", emoji: "🍈", catColor: "#2e7d23",
+    summary: "세계로 수출되는 달콤하고 향긋한 명품 멜론",
+    desc: `국내 최대 멜론 재배지인 전남 나주산이다. 세지면에서 주로 생산돼 ‘나주 세지멜론’으로도 불린다. 당도가 높고 과즙이 풍부해 향이 강한 것이 특징이며 일본 등 해외 시장으로도 수출되고 있다.\n\n출처 : 포인트경제(https://www.pointe.co.kr)`,
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23e8f5e9'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>🍈</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%2333691e' text-anchor='middle'>세지 명품 멜론</text></svg>"
+  },
+  {
+    num: 3, lat: 34.9220, lng: 126.7560, name: "나주배 과수원", cat: "농업·특산물", emoji: "🍏", catColor: "#2e7d23",
+    summary: "비옥한 평야에서 자라나는 달콤한 나주배",
+    desc: "세지면을 포함한 나주 일대는 나주배의 주요 산지예요. 온화한 기후와 비옥한 나주평야 토양 덕분에 품질 좋은 배가 생산되며 세지면에도 배 과수원이 있어요.",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23fff9c4'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>🍏</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%23f57f17' text-anchor='middle'>나주배 과수원</text></svg>"
+  },
+  {
+    num: 4, lat: 34.9120, lng: 126.7500, name: "만봉천 · 금천", cat: "하천·자연", emoji: "🌳", catColor: "#1455a4",
+    summary: "세지면을 촉촉하게 적셔주는 청정 하천",
+    desc: "세지면 중심부를 흐르는 청정 하천이에요. 영산강으로 흘러가요.",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23bbdefb'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>🌊</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%230d47a1' text-anchor='middle'>만봉천 · 금천</text></svg>"
+  },
+  {
+    num: 5, lat: 34.9280, lng: 126.7420, name: "성덕산", cat: "하천·자연", emoji: "⛰️", catColor: "#1455a4",
+    summary: "역사와 전설이 숨 쉬는 세지면의 든든한 산자락",
+    desc: `전라남도 나주시의 세지면 벽산리와 성산리 경계에 있는 산이다(고도：167m). 궁성산 자락에서 북서쪽으로 내려서다 오르면서 벽류정(碧流亭)을 바라보며, 남쪽에 성산리 덕산(德山) 마을이 있다.\n[네이버 지식백과] 성덕산 [城德山, Seongdeoksan] (한국지명유래집 전라 · 제주편 지명, 2010. 12.)`,
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23c8e6c9'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>⛰️</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%231b5e20' text-anchor='middle'>성덕산 (167m)</text></svg>"
+  },
+  {
+    num: 6, lat: 34.9150, lng: 126.7350, name: "벽류정 (碧流亭)", cat: "역사·문화유산", emoji: "🏛️", catColor: "#7b1fa2",
+    summary: "푸른 물줄기를 바라보는 유서 깊은 조선시대 정자",
+    desc: "세지면 벽산리 금천 곁에 있는 조선시대 정자로 1992년 전라남도 유형문화재로 지정됐어요. 1640년 무관 김운해가 지은 정면 3칸·측면 3칸 규모 단층 정자로, 팽나무 고목들이 주변을 에워싸 절경으로 유명해요.",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23f5f5f5'/><path d='M70,85 L150,45 L230,85 Z' fill='%233e2723'/><rect x='90' y='85' width='120' height='55' fill='%23d7ccc8'/><rect x='110' y='95' width='30' height='45' fill='%238d6e63'/><rect x='160' y='95' width='30' height='45' fill='%238d6e63'/><rect x='60' y='140' width='180' height='10' fill='%239e9e9e'/><text x='50%' y='170' font-size='12' font-weight='bold' fill='%234a148c' text-anchor='middle'>조선시대 문화유산 - 벽류정</text></svg>"
+  },
+  {
+    num: 7, lat: 34.9080, lng: 126.7460, name: "송제리 5층 석탑", cat: "역사·문화유산", emoji: "🗿", catColor: "#7b1fa2",
+    summary: "백제의 숨결을 간직한 단아한 석탑",
+    desc: "세지면 송제리에 있는 5층 석탑으로, 세지면의 소중한 문화유산 중 하나예요. 나주 송제리 일대에는 백제 무령왕~성왕대 유물이 출토된 송제리 고분군(전라남도 기념물 제156호)도 함께 있어요.",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23eceff1'/><g fill='%2378909c' stroke='%23455a64' stroke-width='1.5'><rect x='130' y='125' width='40' height='15'/><rect x='132' y='110' width='36' height='15'/><rect x='135' y='98' width='30' height='12'/><rect x='137' y='86' width='26' height='12'/><rect x='139' y='74' width='22' height='12'/><rect x='142' y='64' width='16' height='10'/><polygon points='125,125 150,121 175,125'/><polygon points='127,110 150,107 173,110'/><polygon points='130,98 150,95 170,98'/><polygon points='132,86 150,83 168,86'/><polygon points='135,74 150,71 165,74'/><circle cx='150' cy='58' r='5' fill='%23cfd8dc'/></g><text x='50%' y='165' font-size='12' font-weight='bold' fill='%23311b92' text-anchor='middle'>나주 송제리 5층 석탑</text></svg>"
+  },
+  {
+    num: 8, lat: 34.9090, lng: 126.7530, name: "나주 송제리 고분군", cat: "역사·문화유산", emoji: "⛰️", catColor: "#7b1fa2",
+    summary: "전남에서 유일한 형태의 삼국시대 옛 무덤 유적",
+    desc: "세지면 송제리에 있는 삼국시대 고분군으로 1994년 전라남도 기념물 제156호로 지정됐어요.송제리무덤은 지금까지 전남지방에서 발견된 무덤 중 유일하게 활천정을 한 굴식돌방무덤으로 무덤 연구에 매우 중요한 유적입니다",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23e8f5e9'/><path d='M30,140 Q90,50 150,140 Z' fill='%2381c784'/><path d='M110,140 Q160,70 210,140 Z' fill='%2366bb6a'/><path d='M180,140 Q235,60 290,140 Z' fill='%234caf50'/><rect x='0' y='140' width='300' height='40' fill='%23388e3c'/><text x='50%' y='165' font-size='12' font-weight='bold' fill='%23ffffff' text-anchor='middle'>백제의 숨결 - 송제리 옛 무덤(고분군)</text></svg>"
+  },
+  {
+    num: 9, lat: 34.9135, lng: 126.7590, name: "토하젓", cat: "먹거리", emoji: "🍽️", catColor: "#b84800",
+    summary: "자연의 깊은 맛이 담긴 향토 민물새우 젓갈",
+    desc: "세지면의 토하(민물새우)로 만든 토하젓은 이 지역 대표 향토 먹거리예요. ",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23ffe0b2'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>🦐</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%23e65100' text-anchor='middle'>세지면 명품 토하젓</text></svg>"
+  },
+  {
+    num: 10, lat: 34.9200, lng: 126.7480, name: "세지면 빈집", cat: "빈집·공간 자원", emoji: "🏠", catColor: "#555",
+    summary: "우리의 아이디어로 다시 태어날 숨은 공간",
+    desc: "인구감소로 세지초 인근에도 비어 있는 집들이 생겨나고 있어요. ",
+    img: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'><rect width='100%' height='100%' fill='%23cfd8dc'/><text x='50%' y='50%' font-size='48' dy='.3em' text-anchor='middle'>🏠</text><text x='50%' y='75%' font-size='14' font-weight='bold' fill='%23263238' text-anchor='middle'>새로운 상상 공간 (빈집)</text></svg>"
+  }
+];
+
+const markers = {};
+const listContainer = document.getElementById('resource-list');
+
+resources.forEach(r => {
+  const iconHtml = `<div style="width:38px;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;">
+    <div style="width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${r.catColor};display:flex;align-items:center;justify-content:center;border:2.5px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.3);">
+      <span style="transform:rotate(45deg);font-size:16px;">${r.emoji}</span>
+    </div>
+  </div>`;
+
+  const icon = L.divIcon({ html: iconHtml, iconSize: [38, 44], iconAnchor: [19, 44], popupAnchor: [0, -46], className: '' });
+
+  const popupHtml = `
+    <div>
+      <div class="popup-img-wrap">
+        <img src="${r.img}" alt="${r.name}" class="popup-img"/>
+        <span class="popup-img-badge" style="background:${r.catColor};">${r.cat}</span>
+      </div>
+      <div class="popup-body">
+        <div class="popup-num">보물 자원 ${r.num}</div>
+        <div class="popup-name">${r.name}</div>
+        <div class="popup-summary">🌟 ${r.summary}</div>
+        <div class="popup-desc">${r.desc}</div>
+        <div class="popup-question">💡 <strong>같이 생각해요!</strong><br>이 자원을 어떻게 활용하면 우리 마을이 더 좋아질까요?</div>
+      </div>
+    </div>`;
+
+  const marker = L.marker([r.lat, r.lng], {icon}).addTo(map).bindPopup(popupHtml, { maxWidth: 300 });
+  markers[r.num] = marker;
+
+  const listItem = document.createElement('div');
+  listItem.className = 'sidebar-item';
+  listItem.innerHTML = `<span>${r.emoji}</span> <span>${r.name}</span>`;
+  listItem.onclick = () => {
+    map.flyTo([r.lat, r.lng], 17, { animate: true, duration: 1.2 });
+    setTimeout(() => { marker.openPopup(); }, 1200);
+  };
+  listContainer.appendChild(listItem);
+});
+
+function toggleSidebar() {
+  const list = document.getElementById('resource-list');
+  const arrow = document.getElementById('arrow-icon');
+  if(list.style.display === 'none' || list.className === 'sidebar-list') {
+    list.className = 'sidebar-list active';
+    arrow.innerText = '▼';
+  } else {
+    list.className = 'sidebar-list';
+    arrow.innerText = '▲';
+  }
+}
+</script>
+</body>
+</html>
